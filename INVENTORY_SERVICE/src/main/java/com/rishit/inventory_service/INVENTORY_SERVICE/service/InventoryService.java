@@ -1,10 +1,9 @@
 package com.rishit.inventory_service.INVENTORY_SERVICE.service;
-
+import org.springframework.transaction.annotation.Transactional;
 import com.rishit.inventory_service.INVENTORY_SERVICE.dto.InventoryRequest;
 import com.rishit.inventory_service.INVENTORY_SERVICE.dto.InventoryResponse;
 import com.rishit.inventory_service.INVENTORY_SERVICE.entity.Inventory;
 import com.rishit.inventory_service.INVENTORY_SERVICE.repository.InventoryRepository;
-import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -14,7 +13,27 @@ public class InventoryService {
 
     private final InventoryRepository repository;
 
-    // Existing reserveStock() remains here
+    @Transactional
+    public boolean reserveStock(Long productId) {
+
+        Inventory inventory = repository.findByProductId(productId)
+                .orElse(null);
+
+        if (inventory == null) {
+            System.out.println("Product not found: " + productId);
+            return false;
+        }
+
+        if (inventory.getQuantity() <= 0) {
+            System.out.println("Out of stock for product: " + productId);
+            return false;
+        }
+
+        inventory.setQuantity(inventory.getQuantity() - 1);
+        repository.save(inventory);
+
+        return true;
+    }
 
 
     public InventoryResponse addInventory(
