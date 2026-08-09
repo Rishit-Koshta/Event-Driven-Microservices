@@ -18,6 +18,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -105,6 +106,36 @@ public class OrderService {
                 .orderId(saveOrder.getId())
                 .amount(saveOrder.getAmount())
                 .status(saveOrder.getStatus().name())
+                .build();
+    }
+
+    public List<OrderResponse> getAllOrders() {
+
+        return orderRepository.findAll()
+                .stream()
+                .map(order -> OrderResponse.builder()
+                        .orderId(order.getId())
+                        .userId(order.getUserId())
+                        .productId(order.getProductId())
+                        .amount(order.getAmount())
+                        .status(order.getStatus().name())
+                        .build())
+                .toList();
+    }
+
+    public OrderResponse getOrder(Long id) {
+
+        Order order = orderRepository.findById(id)
+                .orElseThrow(() ->
+                        new RuntimeException("Order not found")
+                );
+
+        return OrderResponse.builder()
+                .orderId(order.getId())
+                .userId(order.getUserId())
+                .productId(order.getProductId())
+                .amount(order.getAmount())
+                .status(order.getStatus().name())
                 .build();
     }
 }

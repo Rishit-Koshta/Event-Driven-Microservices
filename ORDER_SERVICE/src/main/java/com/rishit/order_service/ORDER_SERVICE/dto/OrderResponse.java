@@ -11,5 +11,7 @@ public class OrderResponse {
     private Long orderId;
     private Double amount;
     private String status;
+    private Long userId;
+    private Long productId;
 
 }

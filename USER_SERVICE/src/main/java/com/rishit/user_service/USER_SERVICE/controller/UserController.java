@@ -7,6 +7,8 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/users")
 @RequiredArgsConstructor
@@ -19,6 +21,12 @@ public class UserController {
             @RequestBody @Valid CreateUserRequest request){
 
         return service.create(request);
+    }
+
+    @GetMapping
+    public List<UserResponse> getAllUsers() {
+
+        return service.getAllUsers();
     }
 
     @GetMapping("/{id}")

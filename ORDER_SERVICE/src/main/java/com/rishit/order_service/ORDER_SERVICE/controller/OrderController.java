@@ -6,10 +6,9 @@ import com.rishit.order_service.ORDER_SERVICE.service.OrderService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/orders")
@@ -21,5 +20,18 @@ public class OrderController {
     @PostMapping
     public ResponseEntity<OrderResponse> createOrder(@Valid @RequestBody OrderRequest request){
         return ResponseEntity.ok(orderService.createOrder(request));
+    }
+
+    @GetMapping
+    public List<OrderResponse> getAllOrders() {
+
+        return orderService.getAllOrders();
+    }
+
+    @GetMapping("/{id}")
+    public OrderResponse getOrder(
+            @PathVariable Long id) {
+
+        return orderService.getOrder(id);
     }
 }

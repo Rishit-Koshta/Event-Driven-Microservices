@@ -6,6 +6,8 @@ import com.rishit.inventory_service.INVENTORY_SERVICE.service.InventoryService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/inventory")
 @RequiredArgsConstructor
@@ -22,6 +24,12 @@ public class InventoryController {
         return inventoryService.addInventory(request);
     }
 
+
+    @GetMapping
+    public List<InventoryResponse> getAllInventory() {
+
+        return inventoryService.getAllInventory();
+    }
 
     @GetMapping("/{productId}")
     public InventoryResponse getInventory(

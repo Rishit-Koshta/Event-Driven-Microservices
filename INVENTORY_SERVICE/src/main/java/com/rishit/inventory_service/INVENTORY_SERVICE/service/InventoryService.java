@@ -7,6 +7,8 @@ import com.rishit.inventory_service.INVENTORY_SERVICE.repository.InventoryReposi
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
+
 @Service
 @RequiredArgsConstructor
 public class InventoryService {
@@ -33,6 +35,17 @@ public class InventoryService {
         repository.save(inventory);
 
         return true;
+    }
+
+    public List<InventoryResponse> getAllInventory() {
+
+        return repository.findAll()
+                .stream()
+                .map(inventory -> InventoryResponse.builder()
+                        .productId(inventory.getProductId())
+                        .quantity(inventory.getQuantity())
+                        .build())
+                .toList();
     }
 
 

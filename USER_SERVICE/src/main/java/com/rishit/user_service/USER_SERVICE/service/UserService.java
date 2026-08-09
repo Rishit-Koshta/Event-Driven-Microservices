@@ -8,6 +8,8 @@ import com.rishit.user_service.USER_SERVICE.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
+
 @Service
 @RequiredArgsConstructor
 public class UserService {
@@ -36,5 +38,19 @@ public class UserService {
                         new RuntimeException("User not found"));
 
         return mapper.toResponse(user);
+    }
+
+    public List<UserResponse> getAllUsers() {
+
+        return repository.findAll()
+                .stream()
+                .map(user -> UserResponse.builder()
+                        .id(user.getId())
+                        .firstName(user.getFirstName())
+                        .lastName(user.getLastName())
+                        .email(user.getEmail())
+                        .phone(user.getPhone())
+                        .build())
+                .toList();
     }
 }
