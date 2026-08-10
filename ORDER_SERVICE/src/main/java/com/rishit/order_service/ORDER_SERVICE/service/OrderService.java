@@ -45,6 +45,7 @@ public class OrderService {
 
         Order order = Order.builder()
                 .userId(request.getUserId())
+                .productId(request.getProductId())
                 .amount(request.getAmount())
                 .status(OrderStatus.CREATED)
                 .createdAt(LocalDateTime.now())
@@ -104,6 +105,8 @@ public class OrderService {
 
         return OrderResponse.builder()
                 .orderId(saveOrder.getId())
+                .userId(saveOrder.getUserId())
+                .productId(saveOrder.getProductId())
                 .amount(saveOrder.getAmount())
                 .status(saveOrder.getStatus().name())
                 .build();
