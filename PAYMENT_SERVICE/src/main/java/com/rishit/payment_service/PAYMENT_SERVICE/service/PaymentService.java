@@ -6,6 +6,7 @@ import com.rishit.common.event.PaymentCompletedEvent;
 import com.rishit.common.event.PaymentFailedEvent;
 import com.rishit.payment_service.PAYMENT_SERVICE.entity.Payment;
 import com.rishit.payment_service.PAYMENT_SERVICE.entity.PaymentStatus;
+import com.rishit.payment_service.PAYMENT_SERVICE.producer.OrderStatusProducer;
 import com.rishit.payment_service.PAYMENT_SERVICE.producer.PaymentEventProducer;
 import com.rishit.payment_service.PAYMENT_SERVICE.repository.PaymentRepository;
 import lombok.RequiredArgsConstructor;
@@ -16,14 +17,19 @@ import org.springframework.stereotype.Service;
 public class PaymentService {
 
     private final PaymentRepository repository;
+
     private final PaymentEventProducer producer;
+
+    private final OrderStatusProducer orderStatusProducer;
+
 
     public void processPayment(
             OrderCreateEvent event) {
 
         boolean success = Math.random() > 0.3;
 
-        if(success){
+
+        if (success) {
 
             Payment payment =
                     Payment.builder()
@@ -35,6 +41,8 @@ public class PaymentService {
 
             repository.save(payment);
 
+
+            // Business event
             producer.publishPaymentCompleted(
                     PaymentCompletedEvent.builder()
                             .orderId(event.getOrderId())
@@ -44,10 +52,18 @@ public class PaymentService {
                             .build()
             );
 
+
+            // Order tracking event
+            orderStatusProducer.publishPaymentSuccess(
+                    event.getOrderId()
+            );
+
+
             System.out.println(
                     "Payment completed for order "
                             + event.getOrderId()
             );
+
 
         } else {
 
@@ -61,6 +77,8 @@ public class PaymentService {
 
             repository.save(payment);
 
+
+            // Business event
             producer.publishPaymentFailed(
                     PaymentFailedEvent.builder()
                             .orderId(event.getOrderId())
@@ -68,6 +86,13 @@ public class PaymentService {
                             .reason("Payment declined")
                             .build()
             );
+
+
+            // Order tracking event
+            orderStatusProducer.publishPaymentFailed(
+                    event.getOrderId()
+            );
+
 
             System.out.println(
                     "Payment failed for order "
