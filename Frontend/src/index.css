@@ -1,0 +1,52 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer components {
+  .input {
+    @apply w-full px-3 py-2 rounded-md bg-raised border border-line text-sm text-ink placeholder:text-faint outline-none focus:border-teal/50 focus:ring-1 focus:ring-teal/30 transition-colors;
+  }
+}
+
+html, body, #root {
+  height: 100%;
+}
+
+body {
+  font-family: 'Open Sans', sans-serif;
+  font-weight: 400;
+  background:
+    radial-gradient(1200px 600px at 92% -10%, rgba(196,226,226,0.35), transparent),
+    radial-gradient(1000px 500px at -10% 10%, rgba(143,175,201,0.18), transparent),
+    #F8F7F2;
+  background-attachment: fixed;
+}
+
+::selection {
+  background: rgba(69,105,165,0.20);
+}
+
+/* thin scrollbar for the console feel */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #C4E2E2; border-radius: 8px; }
+::-webkit-scrollbar-thumb:hover { background: #8FAFC9; }
+
+@keyframes pulse-dot {
+  0%, 100% { opacity: 0.35; transform: scale(0.9); }
+  50% { opacity: 1; transform: scale(1.15); }
+}
+.pulse-dot { animation: pulse-dot 1.6s ease-in-out infinite; }
+
+@keyframes travel {
+  0% { offset-distance: 0%; opacity: 0; }
+  8% { opacity: 1; }
+  92% { opacity: 1; }
+  100% { offset-distance: 100%; opacity: 0; }
+}
+
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+.caret { animation: blink 1s step-end infinite; }
