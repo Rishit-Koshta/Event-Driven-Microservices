@@ -41,16 +41,7 @@ This project demonstrates how independent microservices communicate through asyn
           └─────────────────┘
 
 
-    ┌─────────────────────┐       ┌─────────────────────┐
-    │   Eureka Server     │       │    Config Server    │
-    │  Service Discovery  │       │ Centralized Config  │
-    └─────────────────────┘       └─────────────────────┘
 
-                         ┌─────────────────┐
-                         │     Zipkin      │
-                         │ Distributed     │
-                         │    Tracing      │
-                         └─────────────────┘
 
 ---
 
