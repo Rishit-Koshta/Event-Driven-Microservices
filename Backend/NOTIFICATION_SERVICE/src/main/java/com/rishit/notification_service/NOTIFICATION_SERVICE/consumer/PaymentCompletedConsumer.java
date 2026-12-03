@@ -13,7 +13,7 @@ public class PaymentCompletedConsumer {
     private final OrderStatusProducer orderStatusProducer;
 
     @KafkaListener(
-            topics = "payment-completed",
+            topics = "order-confirmed",
             groupId = "notification-group"
     )
     public void consume(PaymentCompletedEvent event) {

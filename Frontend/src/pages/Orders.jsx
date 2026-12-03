@@ -4,7 +4,16 @@ import { OrdersAPI } from '../services/api.js'
 import Panel from '../components/Panel.jsx'
 import StatusBadge from '../components/StatusBadge.jsx'
 
-const STATUS_TONE = { CREATED: 'amber', COMPLETED: 'teal', FAILED: 'red' }
+const STATUS_TONE = {
+  CREATED: 'amber',
+  PAYMENT_PENDING: 'amber',
+  INVENTORY_PENDING: 'amber',
+  REFUND_PENDING: 'amber',
+  CONFIRMED: 'teal',
+  PAYMENT_FAILED: 'red',
+  CANCELLED: 'red',
+  REFUND_FAILED: 'red',
+}
 
 export default function Orders() {
   const [orders, setOrders] = useState([])
@@ -99,7 +108,7 @@ export default function Orders() {
               {submitting ? 'Placing…' : 'Place order'}
             </button>
             <p className="text-[11px] text-faint leading-relaxed">
-              Triggers Order Service → outbox → Kafka → Payment → Inventory → Notification.
+              Order Service coordinates payment and inventory; inventory failure triggers refund and cancellation.
             </p>
           </form>
         </Panel>

@@ -5,6 +5,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 
+import java.util.concurrent.ExecutionException;
+
 @Component
 @RequiredArgsConstructor
 public class OrderStatusProducer {
@@ -20,10 +22,7 @@ public class OrderStatusProducer {
                         .status("SUCCESS")
                         .build();
 
-        kafkaTemplate.send(
-                "order-status",
-                event
-        );
+        publish(orderId, event);
     }
 
     public void publishInventoryFailed(Long orderId) {
@@ -35,9 +34,17 @@ public class OrderStatusProducer {
                         .status("FAILED")
                         .build();
 
-        kafkaTemplate.send(
-                "order-status",
-                event
-        );
+        publish(orderId, event);
+    }
+
+    private void publish(Long orderId, OrderStatusEvent event) {
+        try {
+            kafkaTemplate.send("order-status", orderId.toString(), event).get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while publishing order status", e);
+        } catch (ExecutionException e) {
+            throw new IllegalStateException("Failed to publish order status", e);
+        }
     }
 }

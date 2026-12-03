@@ -2,15 +2,13 @@ package com.rishit.payment_service.PAYMENT_SERVICE.service;
 
 
 import com.rishit.common.event.OrderCreateEvent;
-import com.rishit.common.event.PaymentCompletedEvent;
-import com.rishit.common.event.PaymentFailedEvent;
 import com.rishit.payment_service.PAYMENT_SERVICE.entity.Payment;
 import com.rishit.payment_service.PAYMENT_SERVICE.entity.PaymentStatus;
 import com.rishit.payment_service.PAYMENT_SERVICE.producer.OrderStatusProducer;
-import com.rishit.payment_service.PAYMENT_SERVICE.producer.PaymentEventProducer;
 import com.rishit.payment_service.PAYMENT_SERVICE.repository.PaymentRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
@@ -18,86 +16,44 @@ public class PaymentService {
 
     private final PaymentRepository repository;
 
-    private final PaymentEventProducer producer;
-
     private final OrderStatusProducer orderStatusProducer;
 
 
     public void processPayment(
             OrderCreateEvent event) {
 
-        boolean success = Math.random() > 0.3;
-
-
-        if (success) {
-
-            Payment payment =
-                    Payment.builder()
+        Payment payment = repository.findByOrderId(event.getOrderId())
+                .orElseGet(() -> {
+                    boolean success = Math.random() > 0.3;
+                    Payment created = Payment.builder()
                             .orderId(event.getOrderId())
                             .userId(event.getUserId())
                             .amount(event.getAmount())
-                            .status(PaymentStatus.SUCCESS)
+                            .status(success ? PaymentStatus.SUCCESS : PaymentStatus.FAILED)
                             .build();
+                    return repository.save(created);
+                });
 
-            repository.save(payment);
-
-
-            // Business event
-            producer.publishPaymentCompleted(
-                    PaymentCompletedEvent.builder()
-                            .orderId(event.getOrderId())
-                            .userId(event.getUserId())
-                            .amount(event.getAmount())
-                            .productId(event.getProductId())
-                            .build()
-            );
-
-
-            // Order tracking event
-            orderStatusProducer.publishPaymentSuccess(
-                    event.getOrderId()
-            );
-
-
-            System.out.println(
-                    "Payment completed for order "
-                            + event.getOrderId()
-            );
-
-
+        if (payment.getStatus() == PaymentStatus.SUCCESS) {
+            orderStatusProducer.publishPaymentSuccess(event.getOrderId());
         } else {
-
-            Payment payment =
-                    Payment.builder()
-                            .orderId(event.getOrderId())
-                            .userId(event.getUserId())
-                            .amount(event.getAmount())
-                            .status(PaymentStatus.FAILED)
-                            .build();
-
-            repository.save(payment);
-
-
-            // Business event
-            producer.publishPaymentFailed(
-                    PaymentFailedEvent.builder()
-                            .orderId(event.getOrderId())
-                            .userId(event.getUserId())
-                            .reason("Payment declined")
-                            .build()
-            );
-
-
-            // Order tracking event
-            orderStatusProducer.publishPaymentFailed(
-                    event.getOrderId()
-            );
-
-
-            System.out.println(
-                    "Payment failed for order "
-                            + event.getOrderId()
-            );
+            orderStatusProducer.publishPaymentFailed(event.getOrderId());
         }
+    }
+
+    @Transactional
+    public void refundPayment(Long orderId) {
+        Payment payment = repository.findByOrderId(orderId).orElse(null);
+        boolean refunded = false;
+
+        if (payment != null && payment.getStatus() == PaymentStatus.REFUNDED) {
+            refunded = true;
+        } else if (payment != null && payment.getStatus() == PaymentStatus.SUCCESS) {
+            payment.setStatus(PaymentStatus.REFUNDED);
+            repository.save(payment);
+            refunded = true;
+        }
+
+        orderStatusProducer.publishRefundResult(orderId, refunded);
     }
 }

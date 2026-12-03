@@ -26,10 +26,6 @@ public class OrderStatusConsumer {
                         + event.getStatus()
         );
 
-        orderService.recordOrderEvent(
-                event.getOrderId(),
-                event.getStep(),
-                event.getStatus()
-        );
+        orderService.handleSagaEvent(event);
     }
 }

@@ -9,10 +9,11 @@ const STEPS = [
   { key: 'OUTBOX', label: 'Outbox event → Kafka' },
   { key: 'PAYMENT', label: 'Payment completed' },
   { key: 'INVENTORY', label: 'Inventory reserved' },
+  { key: 'REFUND', label: 'Payment refunded (if inventory fails)' },
   { key: 'NOTIFICATION', label: 'Notification sent' },
 ]
 
-const TERMINAL_STATUSES = ['COMPLETED', 'FAILED']
+const TERMINAL_STATUSES = ['CANCELLED', 'REFUND_FAILED']
 
 // How each step's own status renders: icon + text tone.
 function stepIcon(eventStatus) {
@@ -37,7 +38,9 @@ export default function OrderDetails() {
         if (cancelled) return
         setOrder(fresh)
         setError(null)
-        if (TERMINAL_STATUSES.includes(fresh.status)) return // done, stop polling
+        const notificationComplete = fresh.events?.some((event) => event.step === 'NOTIFICATION')
+        if (TERMINAL_STATUSES.includes(fresh.status) ||
+          (fresh.status === 'CONFIRMED' && notificationComplete)) return
       } catch (err) {
         if (!cancelled) setError(err.message)
       }
@@ -52,8 +55,8 @@ export default function OrderDetails() {
   }, [orderId])
 
   const status = order?.status || 'CREATED'
-  const isDone = status === 'COMPLETED'
-  const isFailed = status === 'FAILED'
+  const isDone = status === 'CONFIRMED'
+  const isFailed = status === 'CANCELLED' || status === 'REFUND_FAILED'
   const events = order?.events || []
 
   // Which step is "the current one" — first step whose status is still PENDING,

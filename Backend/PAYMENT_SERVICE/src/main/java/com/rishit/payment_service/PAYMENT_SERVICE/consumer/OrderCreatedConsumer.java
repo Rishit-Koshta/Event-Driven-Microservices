@@ -29,31 +29,15 @@ public class OrderCreatedConsumer {
                         + event.getOrderId()
         );
 
-        // Duplicate check
-        if (processedEventRepository.existsById(event.getEventId())) {
-
-            System.out.println(
-                    "Duplicate event ignored : "
-                            + event.getEventId()
-            );
-
-            return;
-        }
-
-        // Process payment
+        // Re-running a command republishes the persisted result without charging twice.
         paymentService.processPayment(event);
 
-        // Mark event as processed
-        ProcessedEvent processedEvent =
-                ProcessedEvent.builder()
-                        .eventId(event.getEventId())
-                        .processedAt(LocalDateTime.now())
-                        .build();
-
-        processedEventRepository.save(processedEvent);
-
-        System.out.println(
-                "Event processed successfully."
-        );
+        if (!processedEventRepository.existsById(event.getEventId())) {
+            ProcessedEvent processedEvent = ProcessedEvent.builder()
+                    .eventId(event.getEventId())
+                    .processedAt(LocalDateTime.now())
+                    .build();
+            processedEventRepository.save(processedEvent);
+        }
     }
 }

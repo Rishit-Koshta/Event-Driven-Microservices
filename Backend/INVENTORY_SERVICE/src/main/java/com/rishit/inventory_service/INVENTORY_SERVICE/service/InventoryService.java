@@ -3,7 +3,9 @@ import org.springframework.transaction.annotation.Transactional;
 import com.rishit.inventory_service.INVENTORY_SERVICE.dto.InventoryRequest;
 import com.rishit.inventory_service.INVENTORY_SERVICE.dto.InventoryResponse;
 import com.rishit.inventory_service.INVENTORY_SERVICE.entity.Inventory;
+import com.rishit.inventory_service.INVENTORY_SERVICE.entity.InventoryReservation;
 import com.rishit.inventory_service.INVENTORY_SERVICE.repository.InventoryRepository;
+import com.rishit.inventory_service.INVENTORY_SERVICE.repository.InventoryReservationRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -14,25 +16,34 @@ import java.util.List;
 public class InventoryService {
 
     private final InventoryRepository repository;
+    private final InventoryReservationRepository reservationRepository;
 
     @Transactional
-    public boolean reserveStock(Long productId) {
+    public boolean reserveStock(Long orderId, Long productId) {
+        InventoryReservation existing = reservationRepository.findById(orderId).orElse(null);
+        if (existing != null) {
+            return existing.isReserved();
+        }
 
-        Inventory inventory = repository.findByProductId(productId)
+        Inventory inventory = repository.findByProductIdForUpdate(productId)
                 .orElse(null);
 
         if (inventory == null) {
-            System.out.println("Product not found: " + productId);
+            reservationRepository.save(InventoryReservation.builder()
+                    .orderId(orderId).productId(productId).reserved(false).build());
             return false;
         }
 
         if (inventory.getQuantity() <= 0) {
-            System.out.println("Out of stock for product: " + productId);
+            reservationRepository.save(InventoryReservation.builder()
+                    .orderId(orderId).productId(productId).reserved(false).build());
             return false;
         }
 
         inventory.setQuantity(inventory.getQuantity() - 1);
         repository.save(inventory);
+        reservationRepository.save(InventoryReservation.builder()
+                .orderId(orderId).productId(productId).reserved(true).build());
 
         return true;
     }

@@ -5,7 +5,16 @@ import StatCard from '../components/StatCard.jsx'
 import Panel from '../components/Panel.jsx'
 import StatusBadge from '../components/StatusBadge.jsx'
 
-const STATUS_TONE = { CREATED: 'amber', COMPLETED: 'teal', FAILED: 'red' }
+const STATUS_TONE = {
+  CREATED: 'amber',
+  PAYMENT_PENDING: 'amber',
+  INVENTORY_PENDING: 'amber',
+  REFUND_PENDING: 'amber',
+  CONFIRMED: 'teal',
+  PAYMENT_FAILED: 'red',
+  CANCELLED: 'red',
+  REFUND_FAILED: 'red',
+}
 
 export default function Dashboard() {
   const [orders, setOrders] = useState([])
@@ -24,7 +33,7 @@ export default function Dashboard() {
     InventoryAPI.list().then((data) => setSkuCount(data.length)).catch(() => {})
   }, [])
 
-  const completed = orders.filter((o) => o.status === 'COMPLETED').length
+  const completed = orders.filter((o) => o.status === 'CONFIRMED').length
 
   return (
     <div className="space-y-6">
@@ -93,7 +102,7 @@ export default function Dashboard() {
       <div className="grid grid-cols-2 gap-4">
         <Panel eyebrow="Quick action" title="Place a new order">
           <p className="text-sm text-muted mb-3">
-            Walk the full Kafka pipeline: order → outbox → payment → inventory → notification.
+            Watch the order coordinator advance payment and inventory, or refund and cancel after inventory failure.
           </p>
           <Link
             to="/orders"

@@ -1,5 +1,5 @@
 package com.rishit.inventory_service.INVENTORY_SERVICE.consumer;
-import com.rishit.common.event.PaymentCompletedEvent;
+import com.rishit.common.event.OrderCreateEvent;
 import com.rishit.inventory_service.INVENTORY_SERVICE.producer.OrderStatusProducer;
 import com.rishit.inventory_service.INVENTORY_SERVICE.service.InventoryService;
 import lombok.RequiredArgsConstructor;
@@ -8,21 +8,19 @@ import org.springframework.stereotype.Component;
 
 @Component
 @RequiredArgsConstructor
-public class PaymentCompletedConsumer {
+public class InventoryReserveConsumer {
 
     private final InventoryService inventoryService;
 
     private final OrderStatusProducer orderStatusProducer;
 
 
-    @KafkaListener(
-            topics = "payment-completed",
-            groupId = "inventory-group"
-    )
-    public void consume(PaymentCompletedEvent event) {
+    @KafkaListener(topics = "inventory-reserve", groupId = "inventory-group")
+    public void consume(OrderCreateEvent event) {
 
         boolean reserved =
                 inventoryService.reserveStock(
+                        event.getOrderId(),
                         event.getProductId()
                 );
 

@@ -2,26 +2,29 @@ import { useEffect, useRef, useState } from 'react'
 import Panel from '../components/Panel.jsx'
 
 const NODES = [
-  { key: 'order', label: 'Order Service', kind: 'service' },
+  { key: 'order', label: 'Order Service\nCoordinator', kind: 'service' },
   { key: 'k1', label: 'order-created', kind: 'topic' },
   { key: 'payment', label: 'Payment Service', kind: 'service' },
-  { key: 'k2', label: 'payment-completed', kind: 'topic' },
+  { key: 'k2', label: 'order-status', kind: 'topic' },
+  { key: 'coordinator', label: 'Order Service\nCoordinator', kind: 'service' },
+  { key: 'k3', label: 'inventory-reserve', kind: 'topic' },
   { key: 'inventory', label: 'Inventory Service', kind: 'service' },
-  { key: 'k3', label: 'inventory-reserved', kind: 'topic' },
+  { key: 'k4', label: 'order-status', kind: 'topic' },
+  { key: 'confirmed', label: 'order-confirmed', kind: 'topic' },
   { key: 'notification', label: 'Notification Service', kind: 'service' },
 ]
 
 const LOGS = [
-  'order-service   : order #1024 created, amount=1500',
-  'order-service   : outbox event PENDING -> publishing to order-created',
-  'kafka           : order-created [partition 0] offset 41',
-  'payment-service : received order event : 1024',
-  'payment-service : processing payment...',
-  'payment-service : payment successful, publishing payment-completed',
-  'inventory-service: payment completed event received',
-  'inventory-service: stock reserved successfully for product 101',
-  'notification-service: payment completed event received',
-  'notification-service: sending email + push notification',
+  'order-service : order #1024 created; saga status PAYMENT_PENDING',
+  'outbox        : publishing order-created',
+  'payment       : charge processed; reply sent to order-status',
+  'order-status  : payment succeeded',
+  'coordinator   : enqueue inventory-reserve',
+  'outbox        : publishing inventory-reserve',
+  'inventory     : reservation result sent to order-status',
+  'order-status  : inventory reserved',
+  'coordinator   : publish order-confirmed',
+  'notification  : confirmation sent for the confirmed order',
 ]
 
 export default function EventFlow() {
@@ -76,7 +79,7 @@ export default function EventFlow() {
         </button>
       </header>
 
-      <Panel eyebrow="Live trace" title="order-created → payment-completed → inventory-reserved → notification">
+      <Panel eyebrow="Orchestrated saga" title="Order Service coordinates steps and compensates failures">
         <div className="relative flex items-center justify-between py-6 overflow-x-auto gap-2">
           {NODES.map((node, i) => {
             const reached = i <= step
@@ -115,6 +118,15 @@ export default function EventFlow() {
             )
           })}
         </div>
+      </Panel>
+
+      <Panel eyebrow="Compensation path" title="If inventory reservation fails">
+        <p className="text-sm text-muted leading-relaxed">
+          The coordinator sends <code className="text-teal">payment-refund</code>. Payment Service
+          refunds idempotently and reports the result; only then does the coordinator mark the order
+          cancelled. If refunding fails, the order stays in <code className="text-red">REFUND_FAILED</code>
+          for follow-up.
+        </p>
       </Panel>
 
       <Panel eyebrow="Terminal" title="service logs">

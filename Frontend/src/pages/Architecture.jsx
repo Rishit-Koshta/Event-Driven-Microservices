@@ -62,7 +62,7 @@ import StatusBadge from '../components/StatusBadge.jsx'
 //           <VLine h={20} />
 //           <Node className="border-amber/50 bg-amber/5 text-amber">Kafka</Node>
 //           <div className="mt-2 text-[11px] text-faint font-mono max-w-md text-center leading-relaxed">
-//             order-created → payment-completed → inventory-reserved → notification
+//             Order Service orchestrates payment → inventory; inventory failure triggers refund → cancel
 //           </div>
 //         </div>
 //       </Panel>
@@ -168,7 +168,7 @@ export default function Architecture() {
           <VLine h={20} />
           <Node className="border-amber/50 bg-amber/5 text-amber">Kafka</Node>
           <div className="mt-2 text-[11px] text-faint font-mono max-w-md text-center leading-relaxed">
-            order-created → payment-completed → inventory-reserved → notification
+            Order Service orchestrates payment → inventory; inventory failure triggers refund → cancel
           </div>
         </div>
       </Panel> */}
@@ -223,7 +223,7 @@ export default function Architecture() {
   </svg>
 
   <div className="mt-2 text-[11px] text-faint font-mono text-center leading-relaxed">
-    order-created → payment-completed → inventory-reserved → notification
+    Order Service orchestrates payment → inventory; inventory failure triggers refund → cancel
   </div>
 </Panel>
 

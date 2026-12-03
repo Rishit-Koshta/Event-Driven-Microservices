@@ -3,12 +3,14 @@ package com.rishit.order_service.ORDER_SERVICE.service;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rishit.common.event.OrderCreateEvent;
+import com.rishit.common.event.OrderStatusEvent;
+import com.rishit.common.event.PaymentCompletedEvent;
+import com.rishit.common.event.SagaCommand;
 import com.rishit.order_service.ORDER_SERVICE.dto.OrderEventResponse;
 import com.rishit.order_service.ORDER_SERVICE.dto.OrderRequest;
 import com.rishit.order_service.ORDER_SERVICE.dto.OrderResponse;
 import com.rishit.order_service.ORDER_SERVICE.dto.UserResponse;
 import com.rishit.order_service.ORDER_SERVICE.entity.*;
-import com.rishit.order_service.ORDER_SERVICE.kafka.OrderEventProducer;
 import com.rishit.order_service.ORDER_SERVICE.repository.OrderEventRepository;
 import com.rishit.order_service.ORDER_SERVICE.repository.OrderRepository;
 import com.rishit.order_service.ORDER_SERVICE.repository.OutboxRepository;
@@ -42,7 +44,7 @@ public class OrderService {
                 .userId(request.getUserId())
                 .productId(request.getProductId())
                 .amount(request.getAmount())
-                .status(OrderStatus.CREATED)
+                .status(OrderStatus.PAYMENT_PENDING)
                 .createdAt(LocalDateTime.now())
                 .build();
 
@@ -53,6 +55,11 @@ public class OrderService {
                 saveOrder.getId(),
                 "ORDER_CREATED",
                 "SUCCESS"
+        );
+        recordEvent(
+                saveOrder.getId(),
+                "PAYMENT",
+                "PENDING"
         );
 
         OrderCreateEvent event =
@@ -83,7 +90,7 @@ public class OrderService {
                 OutboxEvent.builder()
                         .aggregateType("ORDER")
                         .aggregateId(saveOrder.getId())
-                        .eventType("OrderCreated")
+                        .eventType("order-created")
                         .payload(payload)
                         .status(OutboxStatus.PENDING)
                         .createdAt(LocalDateTime.now())
@@ -163,16 +170,95 @@ public class OrderService {
         orderEventRepository.save(event);
     }
 
-    public void recordOrderEvent(
-            Long orderId,
-            String step,
-            String status
-    ) {
+    @Transactional
+    public void handleSagaEvent(OrderStatusEvent event) {
+        Order order = orderRepository.findById(event.getOrderId())
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Order not found: " + event.getOrderId()
+                ));
 
-        recordEvent(
-                orderId,
-                step,
-                status
-        );
+        recordEvent(event.getOrderId(), event.getStep(), event.getStatus());
+
+        switch (event.getStep()) {
+            case "PAYMENT" -> handlePaymentResult(order, event.getStatus());
+            case "INVENTORY" -> handleInventoryResult(order, event.getStatus());
+            case "REFUND" -> handleRefundResult(order, event.getStatus());
+        }
+    }
+
+    private void handlePaymentResult(Order order, String result) {
+        if (order.getStatus() != OrderStatus.PAYMENT_PENDING) {
+            return;
+        }
+
+        if ("SUCCESS".equals(result)) {
+            order.setStatus(OrderStatus.INVENTORY_PENDING);
+            addOutboxEvent(order, "inventory-reserve", buildOrderEvent(order));
+        } else if ("FAILED".equals(result)) {
+            order.setStatus(OrderStatus.PAYMENT_FAILED);
+            recordEvent(order.getId(), "ORDER_CANCELLED", "SUCCESS");
+            order.setStatus(OrderStatus.CANCELLED);
+        }
+    }
+
+    private void handleInventoryResult(Order order, String result) {
+        if (order.getStatus() != OrderStatus.INVENTORY_PENDING) {
+            return;
+        }
+
+        if ("SUCCESS".equals(result)) {
+            order.setStatus(OrderStatus.CONFIRMED);
+            addOutboxEvent(order, "order-confirmed", PaymentCompletedEvent.builder()
+                    .orderId(order.getId())
+                    .userId(order.getUserId())
+                    .productId(order.getProductId())
+                    .amount(order.getAmount())
+                    .build());
+        } else if ("FAILED".equals(result)) {
+            order.setStatus(OrderStatus.INVENTORY_FAILED);
+            recordEvent(order.getId(), "REFUND", "PENDING");
+            order.setStatus(OrderStatus.REFUND_PENDING);
+            addOutboxEvent(order, "payment-refund",
+                    SagaCommand.builder().orderId(order.getId()).build());
+        }
+    }
+
+    private void handleRefundResult(Order order, String result) {
+        if (order.getStatus() != OrderStatus.REFUND_PENDING) {
+            return;
+        }
+
+        if ("SUCCESS".equals(result)) {
+            recordEvent(order.getId(), "ORDER_CANCELLED", "SUCCESS");
+            order.setStatus(OrderStatus.CANCELLED);
+        } else if ("FAILED".equals(result)) {
+            recordEvent(order.getId(), "COMPENSATION", "FAILED");
+            order.setStatus(OrderStatus.REFUND_FAILED);
+        }
+    }
+
+    private OrderCreateEvent buildOrderEvent(Order order) {
+        return OrderCreateEvent.builder()
+                .eventId(UUID.randomUUID().toString())
+                .orderId(order.getId())
+                .userId(order.getUserId())
+                .productId(order.getProductId())
+                .amount(order.getAmount())
+                .build();
+    }
+
+    private void addOutboxEvent(Order order, String topic, Object event) {
+        try {
+            outboxRepository.save(OutboxEvent.builder()
+                    .aggregateType("ORDER")
+                    .aggregateId(order.getId())
+                    .eventType(topic)
+                    .payload(objectMapper.writeValueAsString(event))
+                    .status(OutboxStatus.PENDING)
+                    .createdAt(LocalDateTime.now())
+                    .build());
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Failed to serialize saga command for " + topic, e);
+        }
     }
 }
