@@ -14,4 +14,6 @@ public class OrderStatusEvent {
     private String step;
 
     private String status;
+
+    private String reservationId;
 }

@@ -13,13 +13,14 @@ public class OrderStatusProducer {
 
     private final KafkaTemplate<String, Object> kafkaTemplate;
 
-    public void publishInventorySuccess(Long orderId) {
+    public void publishInventorySuccess(Long orderId, String reservationId) {
 
         OrderStatusEvent event =
                 OrderStatusEvent.builder()
                         .orderId(orderId)
                         .step("INVENTORY")
                         .status("SUCCESS")
+                        .reservationId(reservationId)
                         .build();
 
         publish(orderId, event);

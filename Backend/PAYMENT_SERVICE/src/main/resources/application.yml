@@ -2,5 +2,32 @@ spring:
   application:
     name: payment-service
 
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: payment-group
+      enable-auto-commit: false
+      auto-offset-reset: earliest
+      key-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      properties:
+        spring.deserializer.key.delegate.class: org.apache.kafka.common.serialization.StringDeserializer
+        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JsonDeserializer
+        spring.json.trusted.packages: com.rishit.common.event
+    listener:
+      ack-mode: record
+
   config:
     import: configserver:http://localhost:8888
+
+app:
+  kafka:
+    consumer:
+      group-id: payment-group
+    retry:
+      max-attempts: 4
+      initial-interval: 1000
+      multiplier: 2.0
+      max-interval: 8000
+    monitoring:
+      timeout: 5s

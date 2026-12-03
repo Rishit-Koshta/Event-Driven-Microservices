@@ -1,5 +1,7 @@
 package com.rishit.inventory_service.INVENTORY_SERVICE.consumer;
 import com.rishit.common.event.OrderCreateEvent;
+import com.rishit.inventory_service.INVENTORY_SERVICE.entity.InventoryReservation;
+import com.rishit.inventory_service.INVENTORY_SERVICE.entity.ReservationStatus;
 import com.rishit.inventory_service.INVENTORY_SERVICE.producer.OrderStatusProducer;
 import com.rishit.inventory_service.INVENTORY_SERVICE.service.InventoryService;
 import lombok.RequiredArgsConstructor;
@@ -18,17 +20,17 @@ public class InventoryReserveConsumer {
     @KafkaListener(topics = "inventory-reserve", groupId = "inventory-group")
     public void consume(OrderCreateEvent event) {
 
-        boolean reserved =
-                inventoryService.reserveStock(
-                        event.getOrderId(),
-                        event.getProductId()
-                );
+        InventoryReservation reservation = inventoryService.reserveStock(
+                event.getOrderId(),
+                event.getProductId()
+        );
 
 
-        if (reserved) {
+        if (reservation.getStatus() == ReservationStatus.RESERVED) {
 
             orderStatusProducer.publishInventorySuccess(
-                    event.getOrderId()
+                    event.getOrderId(),
+                    reservation.getReservationId().toString()
             );
 
             System.out.println(

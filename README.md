@@ -149,6 +149,29 @@ Responsible for payment-related operations triggered by events from Kafka.
 
 Payment processing is separated from the main order request so that it can be handled independently.
 
+### Kafka consumer reliability
+
+The `order-created` consumer retries processing failures on generated Kafka retry
+topics, with four total attempts and exponential delays of 1, 2, and 4 seconds.
+Deserialization and invalid-data failures are treated as poison messages and
+skip retries; other exhausted failures are also routed to `order-created.DLT`.
+The DLT consumer logs the source topic, DLT location, key, and failure reason so
+operators can identify the failed record without logging its full payload.
+
+To manually replay a DLT record, inspect its payload and submit the
+`OrderCreateEvent` JSON to
+`POST /internal/kafka/order-created/replay`. The endpoint publishes it back to
+`order-created`; the event ID is retained, so the existing processed-event
+record prevents duplicate payment processing. Correct malformed poison payloads
+before replaying them. The endpoint returns `202` only after Kafka acknowledges
+the publish.
+
+`GET /internal/kafka/consumer-lag` reports per-partition and total lag for the
+payment consumer group across `order-created`, its retry topics, and its DLT.
+The listener uses manual offset management with record-level commits, so a
+restart resumes from the last committed offset; uncommitted redeliveries are
+deduplicated using the persisted event ID.
+
 ---
 
 ## 7. Inventory Service
@@ -156,6 +179,12 @@ Payment processing is separated from the main order request so that it can be ha
 Responsible for managing product inventory.
 
 It participates in the order-processing workflow by consuming relevant events.
+
+Stock reservation uses a conditional atomic decrement and JPA optimistic versions
+to prevent overselling. Reservations have UUIDs and an expiry time; expired or
+payment-failed reservations release stock once, while confirmed reservations are
+retained. A 100-request concurrency test verifies that 10 units produce exactly
+10 successful reservations and 90 rejections.
 
 ---
 
