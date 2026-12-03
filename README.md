@@ -1,646 +1,362 @@
-# 🚀 Event-Driven Microservices E-Commerce
-
-A scalable **event-driven e-commerce application** built using **Spring Boot, Spring Cloud, Apache Kafka, MySQL, Docker, React, and Tailwind CSS**.
-
-This project demonstrates how independent microservices communicate through asynchronous events using Apache Kafka while using service discovery, centralized configuration, API Gateway routing, and distributed tracing.
-
----
-
-## 🏗️ Architecture
-
-    ┌──────────────────────┐
-    │      React UI        │
-    │   Vite + Tailwind    │
-    └──────────┬───────────┘
-               │
-               ▼
-    ┌──────────────────────┐
-    │     API Gateway       │
-    │   Spring Cloud        │
-    └──────────┬───────────┘
-               │
-       ┌───────┼────────┬──────────────┐
-       │       │        │              │
-       ▼       ▼        ▼              ▼
-    ┌──────┐ ┌──────┐ ┌──────────┐ ┌─────────┐
-    │ User │ │Order │ │Inventory │ │ Payment │
-    │Service│ │Service│ │ Service │ │ Service │
-    └──────┘ └───┬──┘ └──────────┘ └─────────┘
-                 │
-                 │ Events
-                 ▼
-          ┌───────────────┐
-          │ Apache Kafka  │
-          │ Event Stream  │
-          └───────┬───────┘
-                  │
-                  ▼
-          ┌─────────────────┐
-          │  Notification   │
-          │     Service     │
-          └─────────────────┘
-
-
-
-
----
-
-## ✨ Features
-
-- 🧩 Microservices architecture
-- ⚡ Event-driven communication using Apache Kafka
-- 🌐 API Gateway using Spring Cloud Gateway
-- 🔎 Service discovery using Netflix Eureka
-- ⚙️ Centralized configuration using Spring Cloud Config
-- 📨 Asynchronous event processing
-- 🗄️ MySQL database integration
-- 🐳 Dockerized infrastructure
-- 📊 Distributed tracing using Zipkin
-- 🖥️ React-based frontend
-- 🎨 Tailwind CSS UI
-- 🔄 Event-based order processing
-- 📦 Independent business services
-- 📈 Designed for independent service scaling
-
----
-
-# 🧩 Microservices
-
-## 1. API Gateway
-
-The API Gateway acts as the single entry point for the frontend.
-
-### Responsibilities
-
-- Routes requests to appropriate microservices
-- Hides internal service addresses
-- Provides a centralized entry point
-- Simplifies frontend-backend communication
-
-    Frontend
-        │
-        ▼
-    API Gateway
-        │
-        ├── User Service
-        ├── Order Service
-        ├── Inventory Service
-        ├── Payment Service
-        └── Notification Service
-
----
-
-## 2. Discovery Server
-
-Uses **Netflix Eureka** for service discovery.
-
-Each microservice registers itself with Eureka, allowing services to locate one another without hardcoding service locations.
-
-    User Service ─────────┐
-    Order Service ────────┤
-    Inventory Service ────┤
-    Payment Service ──────┼──► Eureka Server
-    Notification Service ─┘
-
----
-
-## 3. Config Server
-
-Uses **Spring Cloud Config** to provide centralized configuration for the microservices.
-
-This avoids maintaining configuration independently inside every service and makes application configuration easier to manage.
-
----
-
-## 4. User Service
-
-Responsible for user-related operations.
-
-### Responsibilities
-
-- Create users
-- Retrieve users
-- Manage user information
-
----
-
-## 5. Order Service
-
-Responsible for creating and managing customer orders.
-
-The Order Service is an important part of the event-driven workflow because order-related events are published to Kafka for downstream processing.
-
-    Client
-       │
-       ▼
-    Order Service
-       │
-       ▼
-    Order Event
-       │
-       ▼
-    Apache Kafka
-
----
-
-## 6. Payment Service
-
-Responsible for payment-related operations triggered by events from Kafka.
-
-Payment processing is separated from the main order request so that it can be handled independently.
-
-### Kafka consumer reliability
-
-The `order-created` consumer retries processing failures on generated Kafka retry
-topics, with four total attempts and exponential delays of 1, 2, and 4 seconds.
-Deserialization and invalid-data failures are treated as poison messages and
-skip retries; other exhausted failures are also routed to `order-created.DLT`.
-The DLT consumer logs the source topic, DLT location, key, and failure reason so
-operators can identify the failed record without logging its full payload.
-
-To manually replay a DLT record, inspect its payload and submit the
-`OrderCreateEvent` JSON to
-`POST /internal/kafka/order-created/replay`. The endpoint publishes it back to
-`order-created`; the event ID is retained, so the existing processed-event
-record prevents duplicate payment processing. Correct malformed poison payloads
-before replaying them. The endpoint returns `202` only after Kafka acknowledges
-the publish.
-
-`GET /internal/kafka/consumer-lag` reports per-partition and total lag for the
-payment consumer group across `order-created`, its retry topics, and its DLT.
-The listener uses manual offset management with record-level commits, so a
-restart resumes from the last committed offset; uncommitted redeliveries are
-deduplicated using the persisted event ID.
-
----
-
-## 7. Inventory Service
-
-Responsible for managing product inventory.
-
-It participates in the order-processing workflow by consuming relevant events.
-
-Stock reservation uses a conditional atomic decrement and JPA optimistic versions
-to prevent overselling. Reservations have UUIDs and an expiry time; expired or
-payment-failed reservations release stock once, while confirmed reservations are
-retained. A 100-request concurrency test verifies that 10 units produce exactly
-10 successful reservations and 90 rejections.
-
----
-
-## 8. Notification Service
-
-Responsible for processing notification-related events asynchronously.
-
-Because notification processing is decoupled from the original request, the order flow does not need to wait for notification processing.
-
----
-
-## 9. Common Events
-
-The `COMMON_EVENTS` module contains shared event models and contracts used by multiple microservices.
-
-This helps maintain a consistent structure for communication between Kafka producers and consumers.
-
----
-
-# 📨 Event-Driven Architecture
-
-Instead of tightly coupling services using synchronous REST calls:
-
-    Order Service
-         │
-         │ REST
-         ▼
-    Payment Service
-         │
-         │ REST
-         ▼
-    Inventory Service
-
-The application uses Apache Kafka for asynchronous event communication:
-
-                 ┌───────────────┐
-                 │ Order Service │
-                 └───────┬───────┘
-                         │
-                         │ Publish Event
-                         ▼
-                 ┌───────────────┐
-                 │ Apache Kafka  │
-                 └───────┬───────┘
-                         │
-              ┌──────────┼──────────┐
-              │          │          │
-              ▼          ▼          ▼
-          Payment    Inventory   Notification
-          Service     Service      Service
-
-### Benefits
-
-- Loose coupling
-- Asynchronous communication
-- Independent service processing
-- Better scalability
-- Fault isolation
-- Event-based workflows
-
----
-
-# 🔄 Order Processing Flow
-
-A typical order-processing flow looks like:
-
-    User
-      │
-      │ Create Order
-      ▼
-    React Frontend
-      │
-      ▼
-    API Gateway
-      │
-      ▼
-    Order Service
-      │
-      ├── Save Order
-      │
-      └── Publish Order Event
-               │
-               ▼
-          Apache Kafka
-               │
-        ┌──────┼─────────────┐
-        │      │             │
-        ▼      ▼             ▼
-      Payment Inventory   Notification
-      Service  Service       Service
-
-This architecture allows downstream services to process the order asynchronously.
-
----
-
-# 🖥️ Frontend
-
-The project includes a React-based frontend built using **Vite** and **Tailwind CSS**.
-
-The frontend provides interfaces for interacting with the microservices and visualizing the event-driven workflow.
-
-### Main Sections
-
-- Dashboard
-- Users
-- Inventory
-- Orders
-- Order Details
-- Event Flow
-
-The **Event Flow** section provides a visual representation of the event-driven order-processing pipeline.
-
----
-
-# 🛠️ Technology Stack
-
-## Backend
-
-| Technology | Purpose |
-|------------|---------|
-| Java | Programming Language |
-| Spring Boot | Microservices Development |
-| Spring Cloud Gateway | API Gateway |
-| Spring Cloud Eureka | Service Discovery |
-| Spring Cloud Config | Centralized Configuration |
-| Spring Kafka | Kafka Integration |
-| Maven | Build & Dependency Management |
-| MySQL | Relational Database |
-
-## Messaging & Infrastructure
-
-| Technology | Purpose |
-|------------|---------|
-| Apache Kafka | Event Streaming |
-| Docker | Containerization |
-| Docker Compose | Infrastructure Management |
-| Zipkin | Distributed Tracing |
-
-## Frontend
-
-| Technology | Purpose |
-|------------|---------|
-| React | UI Development |
-| Vite | Frontend Tooling |
-| Tailwind CSS | Styling |
-| JavaScript | Frontend Development |
-
----
-
-# 📂 Project Structure
-
-    Event-Driven-Microservices/
-    │
-    ├── Backend/
-    │   │
-    │   ├── API_GATEWAY/
-    │   ├── COMMON_EVENTS/
-    │   ├── CONFIG_SERVER/
-    │   ├── DISCOVERY_SERVER/
-    │   ├── INVENTORY_SERVICE/
-    │   ├── NOTIFICATION_SERVICE/
-    │   ├── ORDER_SERVICE/
-    │   ├── PAYMENT_SERVICE/
-    │   └── USER_SERVICE/
-    │
-    ├── Frontend/
-    │   │
-    │   ├── src/
-    │   ├── package.json
-    │   ├── vite.config.js
-    │   └── tailwind.config.js
-    │
-    ├── docker-compose.yml
-    │
-    └── README.md
-
----
-
-# 🐳 Running the Project
+# Event-Driven E-Commerce Platform
+
+[![Java](https://img.shields.io/badge/Java-21-orange?logo=openjdk&logoColor=white)](https://www.oracle.com/java/)
+[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1.0-brightgreen?logo=springboot&logoColor=white)](https://spring.io/projects/spring-boot)
+[![Spring Cloud](https://img.shields.io/badge/Spring%20Cloud-2025.1.2-brightgreen?logo=spring&logoColor=white)](https://spring.io/projects/spring-cloud)
+[![Kafka](https://img.shields.io/badge/Apache%20Kafka-3.x-black?logo=apachekafka&logoColor=white)](https://kafka.apache.org/)
+[![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)](https://react.dev/)
+[![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)](https://docs.docker.com/compose/)
+
+A distributed e-commerce system built with Spring Boot microservices, Apache Kafka event streaming, Spring Cloud infrastructure, React, and Tailwind CSS.
+
+The platform demonstrates an order saga that coordinates payment, inventory, and notifications while keeping services independently deployable and communicating asynchronously.
+
+## Table of Contents
+
+- [Architecture](#architecture)
+- [Microservices](#microservices)
+- [Order Workflow](#order-workflow)
+- [Kafka Reliability](#kafka-reliability)
+- [Technology Stack](#technology-stack)
+- [Project Structure](#project-structure)
+- [Prerequisites](#prerequisites)
+- [Quick Start](#quick-start)
+- [Running the Services](#running-the-services)
+- [REST API](#rest-api)
+- [Infrastructure URLs](#infrastructure-urls)
+- [Testing](#testing)
+- [Configuration](#configuration)
+- [Roadmap](#roadmap)
+- [Author](#author)
+- [License](#license)
+
+## Architecture
+
+```mermaid
+flowchart LR
+    UI[React + Vite]
+    GW[API Gateway]
+    EUR[Eureka Discovery]
+    CFG[Config Server]
+    USR[User Service]
+    ORD[Order Service]
+    INV[Inventory Service]
+    PAY[Payment Service]
+    NOT[Notification Service]
+    KAFKA[(Apache Kafka)]
+    DB[(MySQL)]
+    ZIP[Zipkin]
+
+    UI --> GW
+    GW --> EUR
+    EUR -. discovers .-> USR
+    EUR -. discovers .-> ORD
+    EUR -. discovers .-> INV
+    EUR -. discovers .-> PAY
+    EUR -. discovers .-> NOT
+    CFG -. configuration .-> GW
+    CFG -. configuration .-> USR
+    CFG -. configuration .-> ORD
+    CFG -. configuration .-> INV
+    CFG -. configuration .-> PAY
+    CFG -. configuration .-> NOT
+
+    ORD -->|order-created| KAFKA
+    KAFKA --> PAY
+    PAY -->|order-status / payment events| KAFKA
+    KAFKA --> INV
+    INV -->|reservation status| KAFKA
+    KAFKA --> ORD
+    KAFKA --> NOT
+    USR --- DB
+    ORD --- DB
+    INV --- DB
+    PAY --- DB
+    GW -. tracing .-> ZIP
+    ORD -. tracing .-> ZIP
+    PAY -. tracing .-> ZIP
+```
+
+## Microservices
+
+| Service | Responsibility |
+|---|---|
+| `API_GATEWAY` | Single HTTP entry point and route forwarding for the frontend |
+| `DISCOVERY_SERVER` | Eureka service registry |
+| `CONFIG_SERVER` | Externalized configuration from a Git-backed config repository |
+| `COMMON_EVENTS` | Shared Kafka event models used across services |
+| `USER_SERVICE` | User creation and lookup |
+| `ORDER_SERVICE` | Order creation, order queries, outbox publishing, and saga coordination |
+| `INVENTORY_SERVICE` | Stock management and reservation lifecycle |
+| `PAYMENT_SERVICE` | Payment processing, refunds, retry/DLT handling, and replay operations |
+| `NOTIFICATION_SERVICE` | Consumes payment completion events for notification processing |
+
+## Order Workflow
+
+```mermaid
+sequenceDiagram
+    actor Client
+    participant Gateway as API Gateway
+    participant Order as Order Service
+    participant Kafka
+    participant Payment as Payment Service
+    participant Inventory as Inventory Service
+    participant Notification as Notification Service
+
+    Client->>Gateway: POST /orders
+    Gateway->>Order: Create order
+    Order->>Kafka: Publish order-created
+    Kafka->>Payment: Consume order-created
+    Payment->>Kafka: Publish payment-completed or payment-failed
+    Kafka->>Inventory: Reserve stock or compensate
+    Inventory->>Kafka: Publish order-confirmed or order-status
+    Kafka->>Order: Update order status
+    Kafka->>Notification: Consume payment-completed
+```
+
+The Order Service uses an outbox table and publisher so an order event is not lost merely because Kafka is temporarily unavailable. Shared event contracts live in `COMMON_EVENTS`.
+
+## Kafka Reliability
+
+- Payment consumption has manual offset acknowledgment with record-level commits.
+- `order-created` processing supports retries with four total attempts and 1-second, 2-second, and 4-second delays.
+- Deserialization or invalid-data failures skip the retry chain and are identified as poison records.
+- Exhausted failures are routed to `order-created.DLT`.
+- The payment service exposes replay and consumer-lag monitoring endpoints.
+- Processed event IDs provide event-level deduplication after redelivery or restart.
+- Inventory reservations use conditional stock decrements and optimistic locking to prevent overselling.
+- Expired reservations are released by a scheduled process.
+
+## Technology Stack
+
+### Backend
+
+- Java 21
+- Spring Boot
+- Spring Cloud Gateway
+- Spring Cloud Config
+- Netflix Eureka
+- Spring for Apache Kafka
+- Spring Data JPA
+- Maven
+- MySQL
+- Zipkin tracing
+
+### Frontend
+
+- React 18
+- Vite 5
+- Tailwind CSS 3
+- React Router
+- Lucide React
+
+### Infrastructure
+
+- Apache Kafka
+- Docker Compose
+- Zipkin
+
+## Project Structure
+
+```text
+Event-Driven-Microservices/
+├── Backend/
+│   ├── API_GATEWAY/
+│   ├── COMMON_EVENTS/
+│   ├── CONFIG_SERVER/
+│   ├── DISCOVERY_SERVER/
+│   ├── INVENTORY_SERVICE/
+│   ├── NOTIFICATION_SERVICE/
+│   ├── ORDER_SERVICE/
+│   ├── PAYMENT_SERVICE/
+│   └── USER_SERVICE/
+├── Frontend/
+│   ├── src/
+│   │   ├── components/
+│   │   ├── layouts/
+│   │   ├── pages/
+│   │   └── services/
+│   ├── package.json
+│   └── vite.config.js
+├── docker-compose.yml
+└── README.md
+```
 
 ## Prerequisites
 
-Make sure the following are installed:
+- Java 21
+- Maven 3.9+ or the included Maven Wrapper
+- Node.js 18+ and npm
+- Docker with Docker Compose
+- MySQL access for service databases
+- Network access to the external Spring Cloud Config repository
 
-- Java 17+
-- Maven
-- Node.js
-- npm
-- Docker
-- Docker Compose
-- MySQL
+The Config Server loads configuration from:
 
----
+```text
+https://github.com/Rishit-Koshta/E-commerce-config
+```
 
-# ⚙️ Start Infrastructure
+## Quick Start
 
-From the project root:
+```powershell
+# Start Kafka and Zipkin
+docker compose up -d
 
-    docker compose up -d
+# Start the frontend
+cd Frontend
+npm install
+npm run dev
+```
 
-Check running containers:
+Then start the Spring services in this order:
 
-    docker ps
+1. Config Server
+2. Discovery Server
+3. API Gateway
+4. User, Inventory, Order, Payment, and Notification services
 
-Stop the infrastructure:
+## Running the Services
 
-    docker compose down
+Start each Spring service from its module directory.
 
----
+```powershell
+cd Backend\CONFIG_SERVER
+.\mvnw.cmd spring-boot:run
+```
 
-# 🚀 Start Backend Services
+Repeat the command with each module:
 
-Start the services in the following order:
+- `DISCOVERY_SERVER`
+- `API_GATEWAY`
+- `USER_SERVICE`
+- `INVENTORY_SERVICE`
+- `ORDER_SERVICE`
+- `PAYMENT_SERVICE`
+- `NOTIFICATION_SERVICE`
 
-    1. Config Server
-    2. Discovery Server
-    3. API Gateway
-    4. User Service
-    5. Inventory Service
-    6. Order Service
-    7. Payment Service
-    8. Notification Service
+Run the frontend separately:
 
-For example:
+```powershell
+cd Frontend
+npm install
+npm run dev
+```
 
-    cd Backend/USER_SERVICE
+The frontend uses `http://localhost:8080` as its gateway URL.
 
-Run the service:
+### Docker Infrastructure
 
-    ./mvnw spring-boot:run
+```powershell
+docker compose up -d
+docker compose ps
+docker compose logs -f
+docker compose down
+```
 
-### Windows
+## REST API
 
-    mvnw.cmd spring-boot:run
+All gateway routes are assumed to be available through `http://localhost:8080`.
 
-Repeat the process for the required services.
+| Method | Path | Description |
+|---|---|---|
+| `POST` | `/users` | Create a user |
+| `GET` | `/users` | List users |
+| `GET` | `/users/{id}` | Get a user |
+| `POST` | `/inventory` | Add inventory |
+| `GET` | `/inventory` | List inventory |
+| `GET` | `/inventory/{productId}` | Get inventory |
+| `PUT` | `/inventory/{productId}` | Update inventory |
+| `POST` | `/orders` | Create an order |
+| `GET` | `/orders` | List orders |
+| `GET` | `/orders/{id}` | Get an order |
+| `GET` | `/internal/kafka/consumer-lag` | Get payment consumer lag |
+| `POST` | `/internal/kafka/order-created/replay` | Replay an order-created event |
 
----
+Example: create an order through the gateway.
 
-# 🌐 Start Frontend
+```bash
+curl -X POST http://localhost:8080/orders \
+  -H "Content-Type: application/json" \
+  -d '{
+    "userId": 1,
+    "productId": 1001,
+    "amount": 2999.00
+  }'
+```
 
-Navigate to the frontend:
+The replay endpoint expects an `OrderCreateEvent` JSON body. Kafka acknowledges the replay publish before the endpoint returns `202 Accepted`.
 
-    cd Frontend
+## Infrastructure URLs
 
-Install dependencies:
+| Component | URL |
+|---|---|
+| React frontend | `http://localhost:5173` |
+| API Gateway | `http://localhost:8080` |
+| Eureka dashboard | `http://localhost:8761` |
+| Config Server | `http://localhost:8888` |
+| Zipkin | `http://localhost:9411` |
+| Kafka broker | `localhost:9092` |
 
-    npm install
+## Testing
 
-Start the development server:
+Run tests for an individual Maven module:
 
-    npm run dev
+```powershell
+cd Backend\ORDER_SERVICE
+.\mvnw.cmd test
+```
 
-The frontend will be available at:
+The repository includes tests for:
 
-    http://localhost:5173
+- Order saga coordination
+- Inventory concurrency and reservations
+- Kafka consumer retry behavior
+- Kafka replay and consumer operations
+- Payment refund handling
+- Spring application context startup
 
----
+Run the frontend production build:
 
-# 🔌 Important Ports
+```powershell
+cd Frontend
+npm run build
+```
 
-| Component | Port |
-|-----------|------|
-| Frontend | `5173` |
-| API Gateway | `8080` |
-| Eureka Server | `8761` |
-| Config Server | `8888` |
-| Kafka | `9092` |
-| Zipkin | `9411` |
+## Configuration
 
----
+Most service ports and database settings are supplied by the Git-backed Spring Config Server. At minimum, ensure the Config Server can reach:
 
-# 📊 Distributed Tracing
+- Eureka at `http://localhost:8761`
+- MySQL instances configured in the external config repository
+- Kafka at `localhost:9092`
 
-The project uses **Zipkin** for distributed tracing.
+Kafka can be overridden for the Payment Service with:
 
-A request can travel through multiple services:
+```powershell
+$env:KAFKA_BOOTSTRAP_SERVERS="localhost:9092"
+```
 
-    Frontend
-       │
-       ▼
-    API Gateway
-       │
-       ▼
-    Order Service
-       │
-       ▼
-    Apache Kafka
-       │
-       ├──► Payment Service
-       │
-       ├──► Inventory Service
-       │
-       └──► Notification Service
+## Roadmap
 
-Distributed tracing helps identify:
-
-- Request flow
-- Service latency
-- Slow services
-- Inter-service communication
-- Distributed failures
-
-Open Zipkin:
-
-    http://localhost:9411
-
----
-
-# 🧠 Concepts Demonstrated
-
-This project demonstrates practical implementation of:
-
-- Microservices Architecture
-- Event-Driven Architecture
-- Asynchronous Communication
-- Apache Kafka
-- Service Discovery
-- API Gateway Pattern
-- Centralized Configuration
-- Distributed Systems
-- Distributed Tracing
-- Docker Containerization
-- REST APIs
-- Database-backed Services
-- React Frontend Architecture
-
----
-
-# 📚 Learning Objectives
-
-The project was developed to gain hands-on experience with:
-
-- Designing distributed applications
-- Building Spring Boot microservices
-- Implementing event-driven communication
-- Working with Apache Kafka
-- Using Spring Cloud components
-- Implementing service discovery
-- Building API Gateway infrastructure
-- Containerizing applications with Docker
-- Debugging distributed systems
-- Implementing distributed tracing
-- Building a frontend for a microservices backend
-
----
-
-# 🔮 Future Improvements
-
-- [ ] JWT Authentication & Authorization
-- [ ] Spring Security
-- [ ] Kafka Retry Topics
-- [ ] Dead Letter Topics
-- [ ] Idempotent Kafka Consumers
-- [ ] Transactional Outbox Pattern
-- [ ] Redis Caching
-- [ ] Resilience4j Circuit Breaker
-- [ ] API Gateway Rate Limiting
-- [ ] Prometheus + Grafana Monitoring
-- [ ] ELK Stack for Centralized Logging
+- [ ] JWT and Spring Security
+- [ ] Transactional outbox for every event producer
+- [ ] Redis caching
+- [ ] Resilience4j circuit breakers
+- [ ] API Gateway rate limiting
+- [ ] Prometheus and Grafana metrics
+- [ ] Centralized logging
 - [ ] GitHub Actions CI/CD
-- [ ] Kubernetes Deployment
-- [ ] Cloud Deployment
-- [ ] Automated Integration Testing
-- [ ] Horizontal Service Scaling
+- [ ] Kubernetes deployment
+- [ ] Integration and contract test suites
 
----
-
-# 🎯 Why Event-Driven Architecture?
-
-The main advantage of this architecture is **loose coupling**.
-
-When an order is created, the Order Service does not need to directly control every downstream operation.
-
-Instead:
-
-    Order Created
-          │
-          ▼
-    Apache Kafka
-          │
-          ├────────► Payment
-          │
-          ├────────► Inventory
-          │
-          └────────► Notification
-
-Each service can consume and process events independently.
-
-This makes the system easier to:
-
-- Scale
-- Maintain
-- Extend
-- Monitor
-- Deploy independently
-
----
-
-# 🚀 Future Architecture
-
-The project can be further extended toward a production-grade distributed system by adding:
-
-    API Gateway
-         │
-         ▼
-    Authentication
-         │
-         ▼
-    Microservices
-         │
-         ▼
-    Kafka Event Bus
-         │
-    ┌────┴────┐
-    ▼         ▼
- Database   Cache
-    │
-    ▼
-Monitoring + Logging + Tracing
-
-Potential technologies include:
-
-- Spring Security
-- JWT
-- Redis
-- Resilience4j
-- Prometheus
-- Grafana
-- Elasticsearch
-- Kubernetes
-- GitHub Actions
-
----
-
-# 👨‍💻 Author
+## Author
 
 **Rishit Koshta**
 
-B.Tech Computer Science & Engineering
+- GitHub: [@Rishit-Koshta](https://github.com/Rishit-Koshta)
+- LinkedIn: [Rishit Koshta](https://www.linkedin.com/in/rishit-koshta/)
 
-- GitHub: [Rishit-Koshta](https://github.com/Rishit-Koshta)
-- LinkedIn: [Rishit Koshta](https://linkedin.com/in/rishit-koshta)
-
----
-
-# ⭐ Support
-
-If you found this project useful, consider giving the repository a ⭐.
-
-## Repository
-
-https://github.com/Rishit-Koshta/Event-Driven-Microservices
-
----
-
-# 📄 License
+## License
 
 This project is available for educational and personal use.
